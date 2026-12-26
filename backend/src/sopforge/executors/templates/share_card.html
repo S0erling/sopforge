@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block label %}内容分发手册　/　四个渠道{% endblock %}
+{% block body %}
+{% if data.wechat is defined %}
+  <h2>01　公众号</h2>
+  <h3>{{ data.wechat.title }}</h3>
+  <p class="meta">{{ data.wechat.summary }}</p>
+  <p>{{ data.wechat.body }}</p>
+  <aside>{{ data.wechat.cta }}</aside>
+  <h2>02　小红书</h2>
+  <h3>{{ data.xhs.title }}</h3>
+  <p>{{ data.xhs.body }}</p>
+  <p class="meta">{{ data.xhs.tags | join('　') }}</p>
+  <h2>03　短视频分镜</h2>
+  <p class="meta">{{ data.short_video.title }}　/　{{ data.short_video.duration_seconds }} 秒</p>
+  <table>
+    <thead><tr><th>时间</th><th>画面</th><th>口播</th></tr></thead>
+    <tbody>{% for shot in data.short_video.scenes %}
+      <tr><td class="amount">{{ shot.time }}</td><td data-label="画面">{{ shot.visual }}</td><td data-label="口播">{{ shot.voiceover }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <h2>04　社交串文</h2>
+  {% for post in data.thread.posts %}<p>{{ post }}</p>{% endfor %}
+{% else %}{{ super() }}{% endif %}
+{% endblock %}

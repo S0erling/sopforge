@@ -1,0 +1,129 @@
+id: content-repurposing-sop
+name: 一稿四发 · 内容分发包
+version: 1.0.0
+category: 内容变现与代运营
+monetization_model: 按品牌和选题收取月度内容代运营费
+estimated_manual_minutes: 150
+description: 基于一份访谈或复盘的原始素材，制作公众号、小红书、短视频和串文发布稿。
+tags: [内容代运营, 一稿多发]
+inputs_schema:
+  topic: {description: 本次选题}
+  source_text: {description: 原始采访或业务复盘，按段提供事实和数据}
+  audience: {required: false, default: 小微企业经营者}
+  cta: {required: false, default: 欢迎分享你的实际做法。}
+steps:
+  - id: extract_insights
+    name: 整理选题和事实依据
+    type: llm
+    config:
+      task_kind: extract_insights
+      response_format: json
+      system_prompt: 你是商业内容编辑。保留数字、单位、时间和适用范围，不虚构结果。
+      prompt: >-
+        主题：{{ inputs.topic }}。面向{{ inputs.audience }}，从素材提取三至五个事实要点。
+        返回 topic、audience、insights（字符串数组）、cta（原样保留结尾行动建议）。
+      context_data: '{{ inputs | tojson }}'
+  - id: draft_wechat
+    name: 撰写公众号长文
+    type: llm
+    depends_on: [extract_insights]
+    config:
+      task_kind: draft_wechat
+      context_data: &insights '{{ steps.extract_insights.output | tojson }}'
+      prompt: >-
+        为「{{ inputs.topic }}」写一篇公众号文章，从具体困境讲到做法与验证。
+        输出 title、summary、body（分段纯文本）、cta，不夸大个案效果。
+  - id: draft_xhs
+    name: 撰写小红书笔记
+    type: llm
+    depends_on: [extract_insights]
+    config:
+      task_kind: draft_xhs
+      context_data: *insights
+      prompt: >-
+        将「{{ inputs.topic }}」整理为可以收藏的实操笔记，保留关键数字，附一个问题。
+        输出 title、body（纯文本）和 tags（至少三个带井号的话题字符串）。
+  - id: draft_short_video
+    name: 编排短视频分镜与口播
+    type: llm
+    depends_on: [extract_insights]
+    config:
+      task_kind: draft_short_video
+      context_data: *insights
+      prompt: >-
+        围绕「{{ inputs.topic }}」编排先提问、再演示、最后引导互动的短视频，口播每秒四个字。
+        返回 title、duration_seconds、scenes（至少三项，每项包括 time、visual、voiceover）。
+  - id: draft_thread
+    name: 编写社交平台串文
+    type: llm
+    depends_on: [extract_insights]
+    config:
+      task_kind: draft_thread
+      context_data: *insights
+      prompt: >-
+        把「{{ inputs.topic }}」改写为连续编号的短帖，一条只讲一个事实或建议，末帖邀请回应。
+        返回 posts 字符串数组，至少三条。
+  - id: quality_check
+    name: 核验四个平台的完整性与宣传表述
+    type: quality_gate
+    depends_on: [draft_wechat, draft_xhs, draft_short_video, draft_thread]
+    config:
+      target: &pack >-
+        {{ {'title': inputs.topic, 'summary': '面向' ~ inputs.audience ~ '的内容分发方案',
+            'wechat': steps.draft_wechat.output, 'xhs': steps.draft_xhs.output,
+            'short_video': steps.draft_short_video.output, 'thread': steps.draft_thread.output} | tojson }}
+      rules:
+        required_fields: [wechat.title, wechat.summary, wechat.cta, xhs.title, short_video.title, short_video.duration_seconds]
+        min_length: {wechat.body: 40, xhs.body: 12}
+        min_list_items: {xhs.tags: 3, short_video.scenes: 3, thread.posts: 3}
+        forbidden_phrases: [保证暴富, 稳赚不赔, 百分百有效]
+  - id: human_review
+    name: 品牌方审稿
+    type: approval
+    depends_on: [quality_check]
+    config:
+      prompt: 请确认「{{ inputs.topic }}」的四份发布稿。可直接修订正文或添加 editor_note。
+      review_payload: *pack
+      checklist: [数据与原始材料一致, 品牌口径和导流方式合规, 画面和口播可执行]
+      allow_edit: true
+  - id: export_distribution_pack
+    name: 交付内容分发包
+    type: transform
+    depends_on: [human_review]
+    config:
+      data: '{{ steps.human_review.output | tojson }}'
+      outputs:
+        - name: distribution.md
+          renderer: jinja_markdown
+          template: |
+            {% raw %}# {{ title }}
+
+            {{ summary }}
+            {% if data.editor_note is defined %}
+            > {{ data.editor_note }}
+            {% endif %}
+            ## 公众号 · {{ data.wechat.title }}
+
+            {{ data.wechat.summary }}
+
+            {{ data.wechat.body }}
+
+            {{ data.wechat.cta }}
+
+            ## 小红书 · {{ data.xhs.title }}
+
+            {{ data.xhs.body }}
+
+            {{ data.xhs.tags | join(' ') }}
+
+            ## 短视频 · {{ data.short_video.title }}（{{ data.short_video.duration_seconds }} 秒）
+            {% for shot in data.short_video.scenes %}
+            - **{{ shot.time }}** {{ shot.visual }}　口播「{{ shot.voiceover }}」
+            {%- endfor %}
+
+            ## 社交串文
+            {% for post in data.thread.posts %}
+            {{ post }}
+            {% endfor %}{% endraw %}
+        - {name: distribution.html, renderer: html_share_card}
+        - {name: distribution.json, renderer: json_bundle}

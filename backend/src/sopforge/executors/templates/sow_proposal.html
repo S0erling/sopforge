@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block label %}技术服务　/　工作范围与报价{% endblock %}
+{% block body %}
+{% if data.wbs is defined %}
+  <p>委托方　{{ data.client_name }}</p>
+  <p class="meta">交付周期　{{ data.timeline_weeks }} 周　/　投入 {{ data.total_days }} 人日　/　日费率 ¥{{ data.daily_rate_cny }}</p>
+  <h2>工作范围</h2>
+  <ol>{% for item in data.scope %}<li>{{ item }}</li>{% endfor %}</ol>
+  <h2>里程碑与验收标准</h2>
+  <table>
+    <thead><tr><th class="phase">阶段</th><th>交付与验收</th><th class="amount">人日</th><th class="amount">金额（元）</th></tr></thead>
+    <tbody>{% for phase in data.wbs %}
+      <tr><td>{{ phase.phase }}</td><td>{{ phase.acceptance }}</td><td class="amount" data-label="人日">{{ phase.days }}</td><td class="amount" data-label="金额（元）">{{ phase.amount_cny }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  <aside>项目总价　<strong>¥{{ data.quote_cny }}</strong></aside>
+  <h2>协作前提</h2>
+  <ul>{% for item in data.assumptions %}<li>{{ item }}</li>{% endfor %}</ul>
+  <h2>不含在本次报价内</h2>
+  <ul>{% for item in data.exclusions %}<li>{{ item }}</li>{% endfor %}</ul>
+  <h2>付款与变更</h2>
+  <p>{{ data.payment_terms }}</p><p>{{ data.change_policy }}</p>
+  <footer class="signatures"><span>委托方签章</span><span>服务方签章</span><span>日期</span></footer>
+{% else %}{{ super() }}{% endif %}
+{% endblock %}

@@ -1,0 +1,118 @@
+id: freelance-proposal-sop
+name: 技术咨询报价与工作说明书
+version: 1.0.0
+category: 独立开发与技术咨询
+monetization_model: 按人日核算并按里程碑收取定制项目费用
+estimated_manual_minutes: 180
+description: 将客户需求拆成可验收的工作包，核算人日、预算和周期，审批后导出工作说明书。
+tags: [独立开发, 报价, SOW]
+inputs_schema:
+  client_name: {description: 客户名称}
+  project_name: {description: 项目名称}
+  brief: {description: 每段一项可验收的业务需求}
+  budget_cny: {type: number, description: 人民币预算上限}
+  timeline_weeks: {type: number, description: 计划交付周数}
+  daily_rate_cny: {type: number, required: false, default: 2400, description: 每人日人民币单价}
+steps:
+  - id: qualify_lead
+    name: 明确需求、约束与范围边界
+    type: llm
+    config:
+      task_kind: qualify_lead
+      system_prompt: 你负责售前需求澄清。按可验收的业务流程分解范围，缺失的信息列为待确认前提。
+      prompt: >-
+        客户：{{ inputs.client_name }}。项目：{{ inputs.project_name }}。
+        预算 {{ inputs.budget_cny }} 元，周期 {{ inputs.timeline_weeks }} 周。
+        保留 client_name、project_name、budget_cny、timeline_weeks、daily_rate_cny，
+        提炼 scope、assumptions、exclusions 三个字符串数组，不额外承诺需求。
+      context_data: '{{ inputs | tojson }}'
+  - id: estimate_wbs
+    name: 拆分工作包与报价
+    type: llm
+    depends_on: [qualify_lead]
+    config:
+      task_kind: estimate_wbs
+      response_format: json
+      prompt: >-
+        为{{ inputs.client_name }}编写{{ inputs.project_name }}工作说明书，保留上一步全部字段。
+        补充 title、wbs（至少三项，每项包含 phase、days、amount_cny、acceptance）、
+        total_days、quote_cny、payment_terms、change_policy。所有金额与人日为数字，
+        每项金额等于人日乘日费率，合计按实际工作量计算。每周按五个工作日，不为迎合预算压价。
+      context_data: '{{ steps.qualify_lead.output | tojson }}'
+  - id: pricing_guardrail
+    name: 复核人日、单价、总价与客户上限
+    type: quality_gate
+    depends_on: [estimate_wbs]
+    config:
+      target: >-
+        {% set q = steps.estimate_wbs.output %}
+        {{ {'quote': q, 'score': 1 if
+          0 < q.quote_cny <= inputs.budget_cny | float and
+          0 < q.total_days <= (inputs.timeline_weeks | float) * 5 and
+          q.daily_rate_cny == inputs.daily_rate_cny | float and
+          q.timeline_weeks == inputs.timeline_weeks | float and
+          q.quote_cny == q.total_days * q.daily_rate_cny and
+          q.quote_cny == q.wbs | sum(attribute='amount_cny') and
+          q.total_days == q.wbs | sum(attribute='days') else 0} | tojson }}
+      rules:
+        required_fields: [quote.client_name, quote.title, quote.payment_terms, quote.change_policy]
+        min_list_items: {quote.wbs: 3, quote.scope: 1, quote.assumptions: 1, quote.exclusions: 1}
+        min_score: 1
+        forbidden_phrases: [无限次修改, 终身免费维护]
+  - id: approve_quote
+    name: 确认报价及合同边界
+    type: approval
+    depends_on: [pricing_guardrail]
+    config:
+      prompt: 请审核{{ inputs.client_name }}的报价与验收条款，必要时修改交付文本或添加 editor_note。
+      review_payload: '{{ steps.estimate_wbs.output | tojson }}'
+      checklist: [预算和周期可行, 每个里程碑可独立验收, 付款节点与变更流程明确]
+      allow_edit: true
+  - id: generate_sow_pack
+    name: 生成签约材料
+    type: transform
+    depends_on: [approve_quote]
+    config:
+      data: '{{ steps.approve_quote.output | tojson }}'
+      outputs:
+        - {name: proposal.html, renderer: html_sow_proposal}
+        - name: proposal.md
+          renderer: jinja_markdown
+          template: |
+            {% raw %}# {{ title }}
+
+            委托方　{{ data.client_name }}
+
+            交付周期 {{ data.timeline_weeks }} 周，预计 {{ data.total_days }} 人日，日费率 ¥{{ data.daily_rate_cny }}。
+            {% if data.editor_note is defined %}
+            > {{ data.editor_note }}
+            {% endif %}
+            ## 工作范围
+            {% for item in data.scope %}
+            - {{ item }}
+            {%- endfor %}
+
+            ## 工作分解与验收
+
+            | 阶段 | 人日 | 金额（元） | 验收标准 |
+            | --- | ---: | ---: | --- |
+            {% for row in data.wbs -%}
+            | {{ row.phase }} | {{ row.days }} | {{ row.amount_cny }} | {{ row.acceptance }} |
+            {% endfor %}
+            **项目总价 ¥{{ data.quote_cny }}**
+
+            ## 协作前提
+            {% for item in data.assumptions %}
+            - {{ item }}
+            {%- endfor %}
+
+            ## 不在报价范围内
+
+            {{ data.exclusions | join('、') }}
+
+            ## 付款与变更
+
+            {{ data.payment_terms }}
+
+            {{ data.change_policy }}{% endraw %}
+        - {name: proposal.json, renderer: json_bundle}

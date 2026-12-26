@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block label %}市场研究　/　产品与定价{% endblock %}
+{% block body %}
+{% if data.opportunities is defined %}
+  <aside>{{ data.changes }}</aside>
+  {% for signal in data.opportunities %}
+  <article>
+    <h2>{{ signal.title }}</h2>
+    <div class="label">{{ signal.status }}　/　{{ signal.source }}</div>
+    <p>{{ signal.evidence }}</p>
+    <dl>
+      <dt>建议验证</dt><dd>{{ signal.action }}</dd>
+      <dt>判断边界</dt><dd>{{ signal.risk }}</dd>
+    </dl>
+    {% if signal.url %}<p class="meta">原文　{{ signal.url }}</p>{% endif %}
+  </article>
+  {% endfor %}
+  {% if data.removed %}<h2>本期未再出现</h2><ul>{% for title in data.removed %}<li>{{ title }}</li>{% endfor %}</ul>{% endif %}
+{% else %}{{ super() }}{% endif %}
+{% endblock %}

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>{{ title }}</title>
+  <style>
+    :root { --ink:#1c1c1c; --muted:#595959; --paper:#fff; --accent:#12614d; }
+    * { box-sizing:border-box }
+    body { margin:0; color:var(--ink); background:#f4f4f4; font:16px/1.8 Inter,"PingFang SC","MiSans","Microsoft YaHei","Noto Sans SC",sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+    main { max-width:848px; margin:32px auto; background:var(--paper); padding:56px 64px }
+    header { border-top:3px solid var(--accent); padding-top:16px; margin-bottom:32px }
+    .label,dt { font-size:14px; color:var(--accent); font-weight:600 }
+    h1,h2,h3 { line-height:1.4; margin:0; break-after:avoid; text-wrap:balance }
+    h1 { font-size:clamp(26px,4vw,36px); margin:24px 0 16px; letter-spacing:-.02em }
+    h2 { font-size:21px; margin:32px 0 16px; padding-top:24px; border-top:1px solid #ededed }
+    h3 { font-size:18px; margin:16px 0 8px }
+    p,dd { margin:8px 0 16px; white-space:pre-line; orphans:2; widows:2 }
+    ul,ol { padding-left:24px }
+    li { padding-left:8px; margin-bottom:8px }
+    small,.meta,footer { color:var(--muted); font-size:14px }
+    .lead { font-size:18px }
+    aside { margin:16px 0; padding:16px 24px; background:#f6f6f6; white-space:pre-line }
+    table { width:100%; border-collapse:collapse; font-size:15px }
+    th,td { text-align:left; vertical-align:top; border-bottom:1px solid #ededed; padding:8px }
+    th { color:var(--muted); font-size:14px }
+    td:first-child,th:first-child { padding-left:0 }
+    .amount { text-align:right; white-space:nowrap }
+    .phase { width:7.5em }
+    .signatures { display:flex; justify-content:space-between; gap:16px; break-inside:avoid }
+    article,tr,aside,li { break-inside:avoid }
+    footer { margin-top:40px; border-top:1px solid #ededed; padding-top:16px }
+    @media (max-width:680px) {
+      main { margin:0; padding:32px 24px }
+      table { font-size:14px }
+      th,td { padding:8px 4px }
+    }
+    @media screen and (max-width:560px) {
+      thead { display:none }
+      tr { display:block; padding:16px 0; border-bottom:1px solid #ededed }
+      td,td.amount { display:block; text-align:left; padding:0; border:none }
+      td:first-child { font-weight:600; color:var(--accent) }
+      td[data-label]::before { content:attr(data-label) '　'; color:var(--muted) }
+    }
+    @page { margin:18mm }
+    @media print {
+      main { margin:0; padding:0; max-width:none }
+      body { background:white; font-size:11pt }
+      aside { padding:8px 0 }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="label">{% block label %}{% endblock %}</div>
+    <h1>{{ title }}</h1>
+    {% if summary %}<p class="lead">{{ summary }}</p>{% endif %}
+    {% if data.editor_note is defined and data.editor_note %}<aside>{{ data.editor_note }}</aside>{% endif %}
+  </header>
+  {% block body %}<p>{{ data }}</p>{% endblock %}
+  <footer>SOPForge　/　{{ title }}</footer>
+</main>
+</body>
+</html>
